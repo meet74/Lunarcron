@@ -12,9 +12,9 @@ function isFile(p) {
   }
 }
 
-function canRun(p) {
+function canRun(p, platform) {
   if (!isFile(p)) return false;
-  if (isWin()) return true;
+  if (platform === 'win32') return true;
   try {
     accessSync(p, constants.X_OK);
     return true;
@@ -23,24 +23,25 @@ function canRun(p) {
   }
 }
 
-function candidates(base) {
-  if (!isWin()) return [base];
-  const exts = (process.env.PATHEXT || '.EXE;.CMD;.BAT')
+// On Windows the bare name can be an sh script, so extensions come first.
+function candidates(base, platform, env) {
+  if (platform !== 'win32') return [base];
+  if (/\.(exe|cmd|bat)$/i.test(base)) return [base];
+  const exts = (env.PATHEXT || '.EXE;.CMD;.BAT')
     .split(';')
     .map((e) => e.toLowerCase())
     .filter((e) => ['.exe', '.cmd', '.bat'].includes(e));
-  const list = [base, ...exts.map((e) => base + e)];
-  return list;
+  return exts.map((e) => base + e);
 }
 
 // Returns an absolute path when found, otherwise the name unchanged so the
 // spawn error reports it.
-export function resolveExecutable(name, env = process.env) {
+export function resolveExecutable(name, env = process.env, platform = process.platform) {
   const hasSep = name.includes('/') || name.includes('\\');
   const dirs = hasSep ? [''] : (env.PATH || env.Path || '').split(path.delimiter).filter(Boolean);
   for (const dir of dirs) {
-    for (const c of candidates(dir ? path.join(dir, name) : name)) {
-      if (canRun(c)) return c;
+    for (const c of candidates(dir ? path.join(dir, name) : name, platform, env)) {
+      if (canRun(c, platform)) return c;
     }
   }
   return name;

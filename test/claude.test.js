@@ -1,4 +1,6 @@
 import assert from 'node:assert/strict';
+import { mkdtempSync, writeFileSync } from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
@@ -55,4 +57,14 @@ test('spawnClaude stops a hanging child at the timeout', async () => {
     if (prev === undefined) delete process.env.FAKE_CLAUDE_MODE;
     else process.env.FAKE_CLAUDE_MODE = prev;
   }
+});
+
+test('resolveExecutable on win32 prefers .cmd over the bare sh script', () => {
+  const dir = mkdtempSync(path.join(os.tmpdir(), 'lc-win-'));
+  writeFileSync(path.join(dir, 'claude'), '#!/bin/sh\n');
+  writeFileSync(path.join(dir, 'claude.cmd'), '@echo off\n');
+  const env = { PATH: dir, PATHEXT: '.COM;.EXE;.CMD;.BAT' };
+  assert.equal(resolveExecutable('claude', env, 'win32'), path.join(dir, 'claude.cmd'));
+  assert.equal(resolveExecutable('claude.cmd', env, 'win32'), path.join(dir, 'claude.cmd'));
+  assert.equal(resolveExecutable('claude', env, 'linux'), 'claude');
 });
