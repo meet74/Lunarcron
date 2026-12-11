@@ -1,0 +1,31 @@
+{
+  "name": "lunarcron",
+  "version": "0.1.0",
+  "description": "Queue Claude Code tasks during the day and run them unattended after your usage window resets.",
+  "type": "module",
+  "bin": {
+    "lunarcron": "bin/lunarcron.js"
+  },
+  "scripts": {
+    "test": "node test/run.js"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "files": [
+    "bin",
+    "src",
+    "plugin",
+    ".claude-plugin",
+    "README.md",
+    "LICENSE"
+  ],
+  "keywords": ["claude-code", "cli", "queue", "automation"],
+  "author": "Meet Patel",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/meet74/lunarcron.git"
+  },
+  "homepage": "https://github.com/meet74/lunarcron"
+}
