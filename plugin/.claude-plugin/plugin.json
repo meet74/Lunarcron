@@ -1,0 +1,12 @@
+{
+  "name": "lunarcron",
+  "version": "0.1.0",
+  "description": "Queue Claude Code tasks before bed. Lunarcron runs them after your usage limit resets and leaves a morning report.",
+  "author": {
+    "name": "Meet Patel"
+  },
+  "homepage": "https://github.com/meet74/lunarcron",
+  "repository": "https://github.com/meet74/lunarcron",
+  "license": "MIT",
+  "keywords": ["queue", "overnight", "automation", "usage-limit", "git-worktree", "batch"]
+}

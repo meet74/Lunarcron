@@ -1,0 +1,14 @@
+{
+  "name": "lunarcron",
+  "description": "Queue Claude Code tasks and run them after your usage limit resets",
+  "owner": {
+    "name": "Meet Patel"
+  },
+  "plugins": [
+    {
+      "name": "lunarcron",
+      "source": "./plugin",
+      "description": "Queue overnight tasks from inside Claude Code and read the morning report"
+    }
+  ]
+}
