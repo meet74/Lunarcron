@@ -140,14 +140,47 @@ test('three limit hits defer the task and stop', async () => {
   assert.match(res.stopReason, /Stopped/);
 });
 
-test('timeout marks the task failed', async () => {
-  const s = setup({ responses: [{ code: null, stdout: '', stderr: '', timedOut: true }] });
-  await addOne(s.paths, { timeoutMinutes: 7 });
+test('timeout commits partial work and marks the task failed', async () => {
+  const msgs = [];
+  const s = setup({
+    responses: [{ code: null, stdout: '', stderr: '', timedOut: true }],
+    gitOverrides: { commitAll: async (_wt, m) => (msgs.push(m), { committed: true }) },
+  });
+  const t = await addOne(s.paths, { timeoutMinutes: 7 });
   await runQueue({ paths: s.paths, config: s.config }, s.deps);
   const task = (await loadQueue(s.paths)).tasks[0];
   assert.equal(task.status, 'failed');
-  assert.equal(task.error, 'timed out after 7 min');
+  assert.match(task.error, /^timed out after 7 min; partial work committed on lunarcron\//);
+  assert.equal(task.diffStat, ' f.txt | 1 +');
+  assert.equal(msgs[0], `lunarcron: ${t.title} (partial, timed out)`);
   assert.equal(s.calls[0].timeoutMs, 7 * 60000);
+});
+
+test('timeout with nothing to commit keeps the plain error', async () => {
+  const s = setup({
+    responses: [{ code: null, stdout: '', stderr: '', timedOut: true }],
+    gitOverrides: { commitAll: async () => ({ committed: false }) },
+  });
+  await addOne(s.paths, { timeoutMinutes: 7 });
+  await runQueue({ paths: s.paths, config: s.config }, s.deps);
+  assert.equal((await loadQueue(s.paths)).tasks[0].error, 'timed out after 7 min');
+});
+
+test('a limit message inside a successful result is waited out', async () => {
+  const epoch = Math.floor(new Date('2026-01-15T03:00:00Z').getTime() / 1000);
+  const fake = {
+    code: 0,
+    stdout: JSON.stringify({ type: 'result', is_error: false, result: `Claude AI usage limit reached|${epoch}` }),
+    stderr: '',
+  };
+  const s = setup({ responses: [fake, OK] });
+  await addOne(s.paths);
+  await runQueue({ paths: s.paths, config: s.config }, s.deps);
+  const task = (await loadQueue(s.paths)).tasks[0];
+  assert.equal(task.status, 'done');
+  assert.equal(task.limitHits, 1);
+  assert.equal(s.calls.length, 2);
+  assert.equal(s.sleeps.reduce((a, b) => a + b, 0), (2 * 60 + 3) * 60000);
 });
 
 test('commit problems are recorded but the task stays done', async () => {

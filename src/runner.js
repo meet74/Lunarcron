@@ -13,6 +13,12 @@ export const UNATTENDED_PROMPT =
   'Do not ask questions: make reasonable assumptions and state them. Stay inside the current directory. ' +
   "Run the project's tests if they exist. Finish with a short summary: what you changed, assumptions you made, and anything left to do.";
 
+const STRONG_LIMIT = [/usage limit reached\|\d{10,13}/i, /(hit your limit|usage limit reached|limit will reset)/i];
+
+function isLimitText(text) {
+  return typeof text === 'string' && text.length < 400 && STRONG_LIMIT.some((re) => re.test(text));
+}
+
 const MAX_LIMIT_HITS = 3;
 const COUNTDOWN_MS = 10 * 60 * 1000;
 
@@ -152,13 +158,18 @@ export async function runQueue(options, deps = {}) {
         return;
       }
       if (res.timedOut) {
-        await fail(task, `timed out after ${timeoutMin} min`, startedAtMs);
+        const partial = await d.git.commitAll(wt, `lunarcron: ${task.title} (partial, timed out)`);
+        const diffStat = await d.git.diffStat(wt, baseCommit);
+        const note = partial.committed ? `; partial work committed on ${branch}` : '';
+        await fail(task, `timed out after ${timeoutMin} min${note}`, startedAtMs, null, sessionId, { diffStat });
         return;
       }
 
       const parsed = parseResult(res.stdout);
       if (parsed && parsed.session_id) sessionId = parsed.session_id;
-      const failed = !parsed || parsed.is_error === true || res.code !== 0;
+      let failed = !parsed || parsed.is_error === true || res.code !== 0;
+
+      if (!failed && isLimitText(parsed.result)) failed = true;
 
       if (failed) {
         const text = [parsed && typeof parsed.result === 'string' ? parsed.result : '', res.stdout, res.stderr].join('\n');
@@ -214,7 +225,7 @@ export async function runQueue(options, deps = {}) {
     }
   };
 
-  async function fail(task, error, startedAtMs, parsed = null, sessionId = null) {
+  async function fail(task, error, startedAtMs, parsed = null, sessionId = null, extra = {}) {
     await updateTask(paths, task.id, {
       status: 'failed',
       finishedAt: d.now().toISOString(),
@@ -223,6 +234,7 @@ export async function runQueue(options, deps = {}) {
       costUsd: parsed?.total_cost_usd ?? null,
       durationMs: parsed?.duration_ms ?? d.now().getTime() - startedAtMs,
       numTurns: parsed?.num_turns ?? null,
+      ...extra,
     });
     d.log(`Failed ${task.id}: ${error.split('\n')[0]}`);
   }
