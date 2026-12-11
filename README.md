@@ -33,12 +33,12 @@ An npm release will follow. `doctor` checks Node, git, your `claude` command and
 ## Quick start
 
 1. Inside a git repo, add a task: `lunarcron add "Refactor the date helpers and keep npm test green"`. You can also use `--file task.md`, or pass `-` and pipe the text in.
-2. See the queue with `lunarcron list`.
+2. See the waiting tasks with `lunarcron list` (add `--all` to include finished ones).
 3. Start the run for when your limit resets: `lunarcron run --at 3:10am`. Use `lunarcron run --now` to start immediately, and `--dry-run` to see what would happen.
-4. In the morning, read `lunarcron report`.
+4. In the morning, read `lunarcron report`. Use `--date YYYY-MM-DD` for an older day, or `--path` to print the file location.
 5. Review a branch with the commands in the report, then merge what you like.
 
-Other commands: `status`, `remove <id>`, `clean`, `config`, `doctor`. Run `lunarcron help` for the full list.
+Task options for `add`: `--dir`, `--title`, `--model`, `--timeout <min>` and `--allow <tool>`. Other commands: `status`, `remove <id>`, `clean`, `config`, `doctor`. Run `lunarcron help` for the full list.
 
 ## How it works
 
@@ -47,7 +47,7 @@ For each task, in the order you added them:
 1. Lunarcron makes a git worktree and a branch called `lunarcron/<id>`, starting from your repo's current commit.
 2. It runs `claude -p` in that worktree. The task text goes in on stdin.
 3. When Claude finishes, Lunarcron commits the changes on that branch and records the diff, cost estimate and Claude's own summary.
-4. If Claude reports a usage limit, Lunarcron reads the reset time, waits for it, and tries that task once more. If the reset is very far away (a weekly limit), the task is marked deferred and the run stops. It stays in the queue for next time.
+4. If Claude reports a usage limit, Lunarcron reads the reset time, waits for it, and resumes that task. If the reset is very far away (a weekly limit), or the same task hits a limit three times, the task is marked deferred and the run stops. It stays in the queue for next time.
 5. When the queue is empty, it writes the report and exits.
 
 Your working directory is never touched, because everything happens in the worktrees.
@@ -57,8 +57,8 @@ Your working directory is never touched, because everything happens in the workt
 - Each task gets its own branch and its own worktree. Nothing lands on your main branch until you merge it.
 - Claude runs with `acceptEdits` and a short allowlist: read, edit, write, search, and a few git and test commands. Anything else is refused, since nobody is there to approve it. There is no bypass mode by default.
 - Runs are bounded. Each task has a timeout (45 minutes by default), and the run ends when the queue does.
-- Tasks that fail or time out are kept and reported. Nothing is retried in a loop.
-- Your laptop has to stay awake. Lunarcron asks the system not to sleep while it runs, but keep the machine plugged in and the lid open, or change the power settings so closing the lid does not sleep it.
+- Tasks that fail or time out are kept and reported. On a timeout, whatever Claude had changed is committed on the task branch as a partial commit. Nothing is retried in a loop.
+- The computer must stay awake and plugged in for the whole run. Lunarcron asks the operating system to stay awake while it runs, but closing a laptop lid can still put it to sleep, so keep the lid open or change the power settings.
 - Review the diff before you merge. The report shows the assumptions Claude made.
 
 ## Claude Code plugin
@@ -78,6 +78,10 @@ This gives you three commands and one skill:
 - The `overnight-task` skill holds the advice on writing a task that can finish without you.
 
 The plugin only calls the `lunarcron` command, so install the CLI too.
+
+## Updating and uninstall
+
+To update, run the install command again. To remove Lunarcron, run `npm uninstall -g lunarcron`. The data folder `~/.lunarcron` stays until you delete it.
 
 ## Configuration
 
@@ -111,7 +115,7 @@ Lunarcron is built to stay inside how Claude Code is meant to be used.
 
 - It only runs your own `claude` command, signed in the normal way. It never reads, copies or touches your credentials or login files.
 - One task at a time. No parallel sessions.
-- It waits for a usage limit to reset and never tries to get around one. After a limit, it waits for the stated reset and tries once more. No hammering, no account switching.
+- It waits for a usage limit to reset and never tries to get around one. After a limit, it waits for the stated reset and resumes, and gives up on the task after three hits. No hammering, no account switching.
 - It stops when the queue is empty. It is not a 24/7 loop.
 - You are responsible for following Anthropic's terms and usage policies for the plan you use. Read them, and check that an unattended run is fine for your account.
 - Lunarcron is not affiliated with or endorsed by Anthropic.
@@ -131,7 +135,7 @@ The run stops. Keep the terminal open, or run it inside `tmux` or `screen`. A ta
 Press Ctrl+C. The current task returns to pending, a report is written, and the run exits.
 
 **How do I clean up?**
-`lunarcron clean` lists worktrees that can go. Add `--yes` to remove them. Branches are kept.
+`lunarcron clean` shows which worktrees of finished tasks it would remove. Add `--yes` to remove them, or pass a task id to clean just that one. Branches are kept.
 
 **What does the cost number mean?**
 It is an estimate from Claude Code's output, not a bill.
